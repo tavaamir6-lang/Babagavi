@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
+import 'dart:typed_data';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
@@ -54,7 +57,7 @@ class MainPage extends StatefulWidget{const MainPage({super.key});@override Stat
 class _MainPageState extends State<MainPage>{
  final speech=stt.SpeechToText(),tts=FlutterTts(); final voice=TextEditingController();
  List<Inv> invoices=[];List<Entry> entries=[];List<String> purchases=[];List<StockMove> stockMoves=[];
- int tab=0;bool listening=false,ready=false;String message='مثلاً بگو: امروز ۳۰ کیلو پسته گرفتم';
+ int tab=0;bool listening=false,ready=false;String selectedReportMonth=DateFormat('yyyy-MM').format(DateTime.now());String message='مثلاً بگو: امروز ۳۰ کیلو پسته گرفتم';
  @override void initState(){super.initState();load();tts.setLanguage('fa-IR');}
  Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();}catch(_){}if(mounted)setState((){});}
  Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));}
@@ -156,6 +159,46 @@ class _MainPageState extends State<MainPage>{
     },child:const Text('ثبت پرداخت'))]
   ));
  }
+
+ Future<Uint8List> invoicePdf(Inv inv) async {
+  const double width=794,height=1123,margin=48;
+  final recorder=ui.PictureRecorder();
+  final canvas=Canvas(recorder,Rect.fromLTWH(0,0,width,height));
+  canvas.drawRect(const Rect.fromLTWH(0,0,width,height),Paint()..color=Colors.white);
+  canvas.scale(2);
+  double y=margin;
+  void drawText(String value,{double size=22,bool bold=false,Color color=Colors.black}) {
+   final tp=TextPainter(text:TextSpan(text:value,style:TextStyle(fontSize:size,fontWeight:bold?FontWeight.bold:FontWeight.normal,color:color)),textDirection:ui.TextDirection.rtl,maxLines:2);
+   tp.layout(maxWidth:width-2*margin);
+   tp.paint(canvas,Offset(width-margin-tp.width,y));
+   y+=tp.height+12;
+  }
+  void rule(){canvas.drawLine(Offset(margin,y),Offset(width-margin,y),Paint()..color=const Color(0xffcbd5e1)..strokeWidth=1);y+=18;}
+  drawText('بستنی فروشی بابایی',size:30,bold:true,color:const Color(0xff071b43));
+  drawText('فاکتور فروش',size:25,bold:true);
+  drawText('شماره فاکتور: \${invoices.indexOf(inv)+1}    تاریخ: \${inv.date}');
+  drawText('نام مشتری: \${inv.customer}',bold:true);
+  rule(); drawText('شرح کالاها',size:22,bold:true);
+  for(final line in inv.lines){drawText(line.name,size:20,bold:true);drawText('\${cash(line.qty)} کیلوگرم × \${cash(line.price)} تومان = \${cash(line.total)} تومان',size:18);}
+  rule();
+  drawText('جمع کالاها: \${cash(inv.lines.fold(0.0,(a,l)=>a+l.total))} تومان');
+  drawText('تخفیف: \${cash(inv.discount)} تومان');
+  drawText('مبلغ نهایی: \${cash(inv.total)} تومان',size:25,bold:true,color:const Color(0xff071b43));
+  drawText('مجموع پرداختی: \${cash(inv.paid)} تومان');
+  drawText('مانده بدهی: \${cash(inv.remaining)} تومان',size:23,bold:true,color:inv.remaining>0?Colors.red:Colors.green);
+  rule(); drawText('سوابق پرداخت',size:22,bold:true);
+  if(inv.payments.isEmpty)drawText('پرداختی ثبت نشده است.');
+  for(final payment in inv.payments){drawText('\${payment.date} — \${cash(payment.amount)} تومان \${payment.note}',size:17);}
+  drawText('با تشکر از خرید شما',size:20,bold:true,color:const Color(0xff071b43));
+  final picture=recorder.endRecording();
+  final image=await picture.toImage((width*2).round(),(height*2).round());
+  final data=await image.toByteData(format:ui.ImageByteFormat.png);
+  final doc=pw.Document();
+  doc.addPage(pw.Page(pageFormat:pw.PdfPageFormat.a4,build:(context)=>pw.Center(child:pw.Image(pw.MemoryImage(data!.buffer.asUint8List()),fit:pw.BoxFit.contain))));
+  return doc.save();
+ }
+ Future<void> printInvoice(Inv inv) async {final bytes=await invoicePdf(inv);await Printing.layoutPdf(onLayout:(_)=>bytes);}
+
  void newInvoice(){
   final customer=TextEditingController(),name=TextEditingController(),
     cartons=TextEditingController(text:'1'),kgPerCarton=TextEditingController(text:'5'),
@@ -249,9 +292,37 @@ class _MainPageState extends State<MainPage>{
     if(i.payments.isNotEmpty)const ListTile(title:Text('تاریخچه پرداخت‌ها')),
     ...i.payments.map((p)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined),title:Text(cash(p.amount)+' تومان'),subtitle:Text(p.date+(p.note.isEmpty?'':' • '+p.note)))),
     if(i.remaining>0)Padding(padding:const EdgeInsets.all(12),child:FilledButton.icon(onPressed:()=>addPayment(i),icon:const Icon(Icons.add_card),label:const Text('ثبت پرداخت جدید'))),
+    Padding(padding:const EdgeInsets.fromLTRB(12,0,12,12),child:OutlinedButton.icon(onPressed:()=>printInvoice(i),icon:const Icon(Icons.print),label:const Text('چاپ / خروجی PDF فاکتور'))),
    ],
   )))
  ]);
+
+ String monthLabel(String key)=>key;
+ double monthSales(String key)=>invoices.where((i)=>i.date.startsWith(key)).fold(0.0,(a,i)=>a+i.total);
+ double monthDiscount(String key)=>invoices.where((i)=>i.date.startsWith(key)).fold(0.0,(a,i)=>a+i.discount);
+ double monthPayments(String key)=>invoices.expand((i)=>i.payments).where((p)=>p.date.startsWith(key)).fold(0.0,(a,p)=>a+p.amount);
+ Widget reportPage(){
+  final months=<String>{DateFormat('yyyy-MM').format(DateTime.now()),...invoices.map((i)=>i.date.length>=7?i.date.substring(0,7):''),...invoices.expand((i)=>i.payments).map((p)=>p.date.length>=7?p.date.substring(0,7):'')}..remove('');
+  final sorted=months.toList()..sort((a,b)=>b.compareTo(a));
+  if(!months.contains(selectedReportMonth))selectedReportMonth=sorted.isEmpty?DateFormat('yyyy-MM').format(DateTime.now()):sorted.first;
+  final selectedInvoices=invoices.where((i)=>i.date.startsWith(selectedReportMonth)).toList();
+  final issued=monthSales(selectedReportMonth),discount=monthDiscount(selectedReportMonth),received=monthPayments(selectedReportMonth);
+  final open=selectedInvoices.fold(0.0,(a,i)=>a+i.remaining);
+  final customers=<String,double>{};
+  for(final i in selectedInvoices){customers[i.customer]=(customers[i.customer]??0)+i.total;}
+  return ListView(padding:const EdgeInsets.all(14),children:[
+   const Text('گزارش فروش و دریافت‌ها',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:navy)),
+   DropdownButtonFormField<String>(value:selectedReportMonth,decoration:const InputDecoration(labelText:'ماه گزارش'),items:sorted.map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),onChanged:(v){if(v!=null)setState(()=>selectedReportMonth=v);}),
+   const SizedBox(height:8),stat('فروش نهایی فاکتورهای این ماه',issued),stat('تخفیف‌های این ماه',discount),
+   stat('دریافتی‌های ثبت‌شده در این ماه',received),stat('مانده فاکتورهای صادرشده در این ماه',open),
+   const Text('فروش به تفکیک مشتری',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:navy)),
+   if(customers.isEmpty)const Text('در این ماه فاکتوری ثبت نشده است.'),
+   ...customers.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text(cash(e.value)+' تومان')))),
+   const Text('جزئیات فاکتورهای ماه',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:navy)),
+   ...selectedInvoices.map((i)=>ListTile(title:Text(i.customer),subtitle:Text(i.date+' • تخفیف '+cash(i.discount)),trailing:Text(cash(i.total)+' تومان'))),
+  ]);
+ }
+
  Widget accountPage()=>ListView(padding:const EdgeInsets.all(14),children:[
   const Text('حساب مشتریان و مانده بدهی',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold,color:navy)),
   Card(child:ListTile(title:const Text('کل طلب فاکتورهای باز'),trailing:Text(cash(receivable)+' تومان',style:const TextStyle(fontWeight:FontWeight.bold,color:Colors.red)))),
@@ -265,7 +336,7 @@ class _MainPageState extends State<MainPage>{
   Text('طلب کل: '+cash(receivable)+' تومان'),Text('بدهی باقی‌مانده: '+cash(payable)+' تومان'),
   ...entries.map((e)=>Card(child:ListTile(title:Text(e.person+' — '+e.type),subtitle:Text(e.note+' • '+e.date),trailing:Text(cash(e.amount)+' تومان'))))
  ]);
- @override Widget build(BuildContext c){final pages=[home(),voicePage(),invoicePage(),accountPage(),inventoryPage(),const Calculator()];return Directionality(textDirection:ui.TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('Babaei | بستنی فروشی بابایی'),centerTitle:true),body:SafeArea(child:pages[tab]),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'خانه'),NavigationDestination(icon:Icon(Icons.mic),label:'خرید صوتی'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'فاکتور'),NavigationDestination(icon:Icon(Icons.account_balance_wallet),label:'حساب‌ها'),NavigationDestination(icon:Icon(Icons.inventory_2),label:'موجودی'),NavigationDestination(icon:Icon(Icons.calculate),label:'ماشین‌حساب')])));}
+ @override Widget build(BuildContext c){final pages=[home(),voicePage(),invoicePage(),accountPage(),inventoryPage(),reportPage(),const Calculator()];return Directionality(textDirection:ui.TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('Babaei | بستنی فروشی بابایی'),centerTitle:true),body:SafeArea(child:pages[tab]),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'خانه'),NavigationDestination(icon:Icon(Icons.mic),label:'خرید صوتی'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'فاکتور'),NavigationDestination(icon:Icon(Icons.account_balance_wallet),label:'حساب‌ها'),NavigationDestination(icon:Icon(Icons.inventory_2),label:'موجودی'),NavigationDestination(icon:Icon(Icons.bar_chart),label:'گزارش'),NavigationDestination(icon:Icon(Icons.calculate),label:'ماشین‌حساب')])));}
 }
 class Calculator extends StatefulWidget{const Calculator({super.key});@override State<Calculator> createState()=>_CalculatorState();}
 class _CalculatorState extends State<Calculator>{final a=TextEditingController(),b=TextEditingController();String op='+',result='0';void calculate(){final x=numOf(a.text),y=numOf(b.text);double? z;if(op=='+')z=x+y;if(op=='−')z=x-y;if(op=='×')z=x*y;if(op=='÷'&&y!=0)z=x/y;setState(()=>result=z==null?'تقسیم بر صفر ممکن نیست':cash(z));}@override Widget build(BuildContext c)=>ListView(padding:const EdgeInsets.all(18),children:[const Text('ماشین‌حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),TextField(controller:a,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عدد اول')),Wrap(spacing:8,children:['+','−','×','÷'].map((s)=>ChoiceChip(label:Text(s),selected:op==s,onSelected:(_)=>setState(()=>op=s))).toList()),TextField(controller:b,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عدد دوم')),FilledButton(onPressed:calculate,child:const Text('محاسبه')),const SizedBox(height:18),Text('نتیجه: '+result,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold))]);}
