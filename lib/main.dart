@@ -23,7 +23,7 @@ class Line {
 class Inv {
  String customer,date; double discount,paid; List<Line> lines;
  Inv(this.customer,this.date,this.discount,this.paid,this.lines);
- double get total=>(lines.fold(0.0,(s,l)=>s+l.total)-discount).clamp(0,double.infinity);
+ double get total=>(lines.fold(0.0,(s,l)=>s+l.total)-discount).clamp(0,double.infinity).toDouble();
  double get profit=>lines.fold(0.0,(s,l)=>s+l.profit)-discount;
  Map<String,dynamic> json()=>{'customer':customer,'date':date,'discount':discount,'paid':paid,'lines':lines.map((e)=>e.json()).toList()};
  Inv.from(Map j):customer=j['customer'],date=j['date'],discount=(j['discount'] as num).toDouble(),paid=(j['paid'] as num).toDouble(),lines=(j['lines'] as List).map((e)=>Line.from(e)).toList();
@@ -51,7 +51,7 @@ class _MainPageState extends State<MainPage>{
  Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();}catch(_){}if(mounted)setState((){});}
  Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));}
  double get sales=>invoices.where((e)=>dayKey(e.date)==DateFormat('yyyy-MM-dd').format(DateTime.now())).fold(0.0,(s,e)=>s+e.total);
- double get profit=>invoices.where((e)=>e.date==today()).fold(0.0,(s,e)=>s+e.profit);
+ double get profit=>invoices.where((e)=>dayKey(e.date)==DateFormat('yyyy-MM-dd').format(DateTime.now())).fold(0.0,(s,e)=>s+e.profit);
  double get receivable=>entries.where((e)=>e.type=='طلب').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='وصول طلب').fold(0.0,(s,e)=>s+e.amount);
  double get payable=>entries.where((e)=>e.type=='بدهی').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='پرداخت بدهی').fold(0.0,(s,e)=>s+e.amount);
  Future<void> voiceStart()async{if(!ready)ready=await speech.initialize();if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:3),onResult:(r){voice.text=r.recognizedWords;if(r.finalResult)saveVoice();});setState(()=>listening=true);}
