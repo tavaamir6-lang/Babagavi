@@ -363,8 +363,8 @@ class _MainPageState extends State<MainPage>{
     final entries=productCatalog.entries.toList()..sort((a,b)=>b.key.length.compareTo(a.key.length));
     for(final entry in entries){
      final product=entry.key;
-     final optionalIceCream=product.startsWith('بستنی ')?'':'(?:بستنی)?\\\\s*';
-     final match=RegExp('($numberToken)\\\\s*(کارتن|کارتون|کیلوگرم|کیلو)?\\\\s*'+optionalIceCream+RegExp.escape(product),caseSensitive:false).firstMatch(spoken);
+     final optionalIceCream=product.startsWith('بستنی ')?'':'(?:بستنی)?\\s*';
+     final match=RegExp('($numberToken)\\s*(کارتن|کارتون|کیلوگرم|کیلو)?\\s*'+optionalIceCream+RegExp.escape(product),caseSensitive:false).firstMatch(spoken);
      if(match!=null&&matchedRanges.any((range)=>match.start<range[1]&&match.end>range[0]))continue;
      if(match==null)continue;
      matchedRanges.add([match.start,match.end]);
