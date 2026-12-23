@@ -176,19 +176,19 @@ class _MainPageState extends State<MainPage>{
   void rule(){canvas.drawLine(Offset(margin,y),Offset(width-margin,y),Paint()..color=const Color(0xffcbd5e1)..strokeWidth=1);y+=18;}
   drawText('بستنی فروشی بابایی',size:30,bold:true,color:const Color(0xff071b43));
   drawText('فاکتور فروش',size:25,bold:true);
-  drawText('شماره فاکتور: \${invoices.indexOf(inv)+1}    تاریخ: \${inv.date}');
-  drawText('نام مشتری: \${inv.customer}',bold:true);
+  drawText('شماره فاکتور: ${invoices.indexOf(inv)+1}    تاریخ: ${inv.date}');
+  drawText('نام مشتری: ${inv.customer}',bold:true);
   rule(); drawText('شرح کالاها',size:22,bold:true);
-  for(final line in inv.lines){drawText(line.name,size:20,bold:true);drawText('\${cash(line.qty)} کیلوگرم × \${cash(line.price)} تومان = \${cash(line.total)} تومان',size:18);}
+  for(final line in inv.lines){drawText(line.name,size:20,bold:true);drawText('${cash(line.qty)} کیلوگرم × ${cash(line.price)} تومان = ${cash(line.total)} تومان',size:18);}
   rule();
-  drawText('جمع کالاها: \${cash(inv.lines.fold(0.0,(a,l)=>a+l.total))} تومان');
-  drawText('تخفیف: \${cash(inv.discount)} تومان');
-  drawText('مبلغ نهایی: \${cash(inv.total)} تومان',size:25,bold:true,color:const Color(0xff071b43));
-  drawText('مجموع پرداختی: \${cash(inv.paid)} تومان');
-  drawText('مانده بدهی: \${cash(inv.remaining)} تومان',size:23,bold:true,color:inv.remaining>0?Colors.red:Colors.green);
+  drawText('جمع کالاها: ${cash(inv.lines.fold(0.0,(a,l)=>a+l.total))} تومان');
+  drawText('تخفیف: ${cash(inv.discount)} تومان');
+  drawText('مبلغ نهایی: ${cash(inv.total)} تومان',size:25,bold:true,color:const Color(0xff071b43));
+  drawText('مجموع پرداختی: ${cash(inv.paid)} تومان');
+  drawText('مانده بدهی: ${cash(inv.remaining)} تومان',size:23,bold:true,color:inv.remaining>0?Colors.red:Colors.green);
   rule(); drawText('سوابق پرداخت',size:22,bold:true);
   if(inv.payments.isEmpty)drawText('پرداختی ثبت نشده است.');
-  for(final payment in inv.payments){drawText('\${payment.date} — \${cash(payment.amount)} تومان \${payment.note}',size:17);}
+  for(final payment in inv.payments){drawText('${payment.date} — ${cash(payment.amount)} تومان ${payment.note}',size:17);}
   drawText('با تشکر از خرید شما',size:20,bold:true,color:const Color(0xff071b43));
   final picture=recorder.endRecording();
   final image=await picture.toImage((width*2).round(),(height*2).round());
