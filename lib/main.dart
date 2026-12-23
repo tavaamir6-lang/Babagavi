@@ -96,7 +96,7 @@ class _MainPageState extends State<MainPage>{
   final chunks=normalized.split(splitPattern).where((x)=>x.trim().isNotEmpty).toList();
   final parsed=<MapEntry<String,double>>[];
   for(final chunkRaw in chunks){
-   final chunk=chunkRaw.trim();
+   final chunk=chunkRaw.trim().replaceFirst(RegExp(r'^(?:امروز|دیروز|امروز صبح|امروز عصر)\\s*'),'');
    final match=RegExp('($numberPattern)\\s*(?:کیلوگرم|کیلو|گرم)?\\s*(?:بستنی)?\\s*(.+)').firstMatch(chunk);
    if(match==null)continue;
    final numberText=match.group(1)!;
