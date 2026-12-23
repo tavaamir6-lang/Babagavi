@@ -248,7 +248,7 @@ class _MainPageState extends State<MainPage>{
   const SizedBox(height:8),Text(message),const Divider(),
   const Text('موجودی فعلی',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
   if(stockSummary.isEmpty) const Text('هنوز ماده اولیه‌ای ثبت نشده است.'),
-  ...stockSummary.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text(cash(e.value)+' کیلوگرم',style:const TextStyle(fontWeight:FontWeight.bold,color:e.value<= (stockMinimums[e.key]??-1)?Colors.red:navy)),subtitle:Text(e.value<0?'موجودی منفی — نیازمند بررسی':(stockMinimums[e.key]??0)>0&&e.value<=stockMinimums[e.key]!?'هشدار: موجودی به حد سفارش رسیده':'حد هشدار: ${cash(stockMinimums[e.key]??0)} کیلوگرم'),onTap:()=>setStockMinimum(e.key)))),
+  ...stockSummary.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text(cash(e.value)+' کیلوگرم',style:TextStyle(fontWeight:FontWeight.bold,color:e.value<= (stockMinimums[e.key]??-1)?Colors.red:navy)),subtitle:Text(e.value<0?'موجودی منفی — نیازمند بررسی':(stockMinimums[e.key]??0)>0&&e.value<=stockMinimums[e.key]!?'هشدار: موجودی به حد سفارش رسیده':'حد هشدار: ${cash(stockMinimums[e.key]??0)} کیلوگرم'),onTap:()=>setStockMinimum(e.key)))),
   const Divider(),
   const Text('گزارش مصرف امروز',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:navy)),
   ...stockSummary.keys.map((name){
