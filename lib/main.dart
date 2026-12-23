@@ -64,11 +64,11 @@ class App extends StatelessWidget {const App({super.key});@override Widget build
 class MainPage extends StatefulWidget{const MainPage({super.key});@override State<MainPage> createState()=>_MainPageState();}
 class _MainPageState extends State<MainPage>{
  final speech=stt.SpeechToText(),tts=FlutterTts(); final voice=TextEditingController();
- List<Inv> invoices=[];List<Entry> entries=[];List<String> purchases=[];List<StockMove> stockMoves=[];List<Expense> expenses=[];Map<String,double> stockMinimums={};
+ List<Inv> invoices=[];List<Entry> entries=[];List<String> purchases=[];List<StockMove> stockMoves=[];List<Expense> expenses=[];Map<String,double> stockMinimums={};Map<String,Map<String,double>> productCatalog={};
  int tab=0;bool listening=false,ready=false,aiBusy=false;String aiEndpoint='',aiAccessCode='';final List<Map<String,String>> aiMessages=[];final TextEditingController aiInput=TextEditingController();String selectedReportMonth=DateFormat('yyyy-MM').format(DateTime.now());String message='مثلاً بگو: امروز ۲۰ کیلو موز و ۱۵ کیلو شکلات مصرف شد';
  @override void initState(){super.initState();load();tts.setLanguage('fa-IR');}
- Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));aiEndpoint=p.getString('aiEndpoint')??'';aiAccessCode=p.getString('aiAccessCode')??'';aiMessages.addAll((jsonDecode(p.getString('aiMessages')??'[]') as List).map((e)=>Map<String,String>.from(e)));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();expenses=(jsonDecode(p.getString('expenses')??'[]') as List).map((e)=>Expense.from(e)).toList();stockMinimums=Map<String,double>.from((jsonDecode(p.getString('stockMinimums')??'{}') as Map).map((k,v)=>MapEntry(k,(v as num).toDouble())));}catch(_){}if(mounted)setState((){});}
- Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('aiEndpoint',aiEndpoint);await p.setString('aiAccessCode',aiAccessCode);await p.setString('aiMessages',jsonEncode(aiMessages));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));await p.setString('expenses',jsonEncode(expenses.map((e)=>e.json()).toList()));await p.setString('stockMinimums',jsonEncode(stockMinimums));}
+ Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));aiEndpoint=p.getString('aiEndpoint')??'';aiAccessCode=p.getString('aiAccessCode')??'';aiMessages.addAll((jsonDecode(p.getString('aiMessages')??'[]') as List).map((e)=>Map<String,String>.from(e)));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();expenses=(jsonDecode(p.getString('expenses')??'[]') as List).map((e)=>Expense.from(e)).toList();stockMinimums=Map<String,double>.from((jsonDecode(p.getString('stockMinimums')??'{}') as Map).map((k,v)=>MapEntry(k,(v as num).toDouble())));productCatalog=Map<String,Map<String,double>>.from((jsonDecode(p.getString('productCatalog')??'{}') as Map).map((k,v)=>MapEntry(k,Map<String,double>.from((v as Map).map((a,b)=>MapEntry(a,(b as num).toDouble()))))));}catch(_){}if(mounted)setState((){});}
+ Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('aiEndpoint',aiEndpoint);await p.setString('aiAccessCode',aiAccessCode);await p.setString('aiMessages',jsonEncode(aiMessages));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));await p.setString('expenses',jsonEncode(expenses.map((e)=>e.json()).toList()));await p.setString('stockMinimums',jsonEncode(stockMinimums));await p.setString('productCatalog',jsonEncode(productCatalog));}
  double get expenseTotal=>expenses.fold(0.0,(s,e)=>s+e.amount);
  double get sales=>invoices.where((e)=>dayKey(e.date)==DateFormat('yyyy-MM-dd').format(DateTime.now())).fold(0.0,(s,e)=>s+e.total);
  double get profit=>invoices.where((e)=>dayKey(e.date)==DateFormat('yyyy-MM-dd').format(DateTime.now())).fold(0.0,(s,e)=>s+e.profit);
@@ -357,6 +357,7 @@ class _MainPageState extends State<MainPage>{
    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
     TextField(controller:customer,decoration:const InputDecoration(labelText:'نام مشتری')),
     const Divider(),
+    if(productCatalog.isNotEmpty)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:(){showDialog(context:context,builder:(pick)=>AlertDialog(title:const Text('انتخاب کالای ذخیره‌شده'),content:SizedBox(width:double.maxFinite,child:ListView(shrinkWrap:true,children:productCatalog.entries.map((entry)=>ListTile(title:Text(entry.key),subtitle:Text('هر کیلو: ${cash(entry.value['pricePerKg']??0)} تومان • هر کارتن: ${cash(entry.value['kgPerCarton']??5)} کیلو'),onTap:(){name.text=entry.key;kgPerCarton.text=(entry.value['kgPerCarton']??5).toString();pricePerKg.text=(entry.value['pricePerKg']??0).toString();costPerKg.text=(entry.value['costPerKg']??0).toString();Navigator.pop(pick);refresh((){});})).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(pick),child:const Text('بستن'))]));},icon:const Icon(Icons.inventory_2_outlined),label:const Text('انتخاب کالای ذخیره‌شده'))),
     TextField(controller:name,decoration:const InputDecoration(labelText:'نوع بستنی / نام کالا')),
     Row(children:[
      Expanded(child:TextField(controller:cartons,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد کارتن'))),
@@ -365,11 +366,14 @@ class _MainPageState extends State<MainPage>{
     ]),
     TextField(controller:pricePerKg,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت فروش هر کیلو (تومان)')),
     TextField(controller:costPerKg,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت خرید هر کیلو (اختیاری؛ برای سود)')),
-    FilledButton.tonal(onPressed:(){
+    FilledButton.tonal(onPressed:()async{
      final count=numOf(cartons.text),kg=numOf(kgPerCarton.text),price=numOf(pricePerKg.text),cost=numOf(costPerKg.text);
      if(name.text.trim().isEmpty||count<=0||kg<=0||price<=0){setState(()=>message='نام کالا، تعداد، وزن و قیمت فروش را درست وارد کن.');return;}
      final totalKg=count*kg;
-     lines.add(Line('${name.text.trim()} (${cash(count)} کارتن)',totalKg,'کیلوگرم',price,cost));
+     final productName=name.text.trim();
+     productCatalog[productName]={'kgPerCarton':kg,'pricePerKg':price,'costPerKg':cost};
+     lines.add(Line('$productName (${cash(count)} کارتن)',totalKg,'کیلوگرم',price,cost));
+     await save();
      name.clear();cartons.text='1';kgPerCarton.text='5';pricePerKg.clear();costPerKg.clear();
      refresh((){});
     },child:const Text('افزودن کالا به فاکتور')),
