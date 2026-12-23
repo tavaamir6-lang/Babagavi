@@ -140,6 +140,26 @@ class _MainPageState extends State<MainPage>{
   ...stockMoves.map((m)=>Card(child:ListTile(leading:Icon(m.type=='ورود'?Icons.add_circle_outline:Icons.remove_circle_outline),title:Text(m.name+' — '+m.type),subtitle:Text(m.date+(m.note.isEmpty?'':' • '+m.note)),trailing:Text((m.type=='ورود'?'+':'−')+cash(m.qty)+' کیلو')))),
  ]);
  void addEntry(String type){final p=TextEditingController(),a=TextEditingController(),n=TextEditingController();showDialog(context:context,builder:(d)=>AlertDialog(title:Text('ثبت '+type),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:p,decoration:const InputDecoration(labelText:'نام شخص')),TextField(controller:a,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ تومان')),TextField(controller:n,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:()async{if(numOf(a.text)<=0)return;entries.insert(0,Entry(p.text,type,n.text,today(),numOf(a.text)));await save();setState((){});if(d.mounted)Navigator.pop(d);},child:const Text('ثبت'))]));}
+
+ void editPayment(Inv inv,Payment payment){
+  final amount=TextEditingController(text:payment.amount.toStringAsFixed(0));
+  showDialog(context:context,builder:(d)=>AlertDialog(
+   title:const Text('اصلاح مبلغ پرداخت'),
+   content:TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ صحیح پرداخت (تومان)')),
+   actions:[
+    TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),
+    FilledButton(onPressed:()async{
+     final value=numOf(amount.text);
+     final otherPaid=inv.paid-payment.amount;
+     if(value<0||otherPaid+value>inv.total){setState(()=>message='مجموع پرداخت‌ها نمی‌تواند از مبلغ فاکتور بیشتر شود.');return;}
+     payment.amount=value;
+     await save();setState(()=>message='پرداخت اصلاح شد؛ مانده جدید: ${cash(inv.remaining)} تومان');
+     if(d.mounted)Navigator.pop(d);
+    },child:const Text('ذخیره تغییرات')),
+   ],
+  ));
+ }
+
  void addPayment(Inv inv){
   final amount=TextEditingController(),note=TextEditingController();
   showDialog(context:context,builder:(d)=>AlertDialog(
@@ -290,7 +310,7 @@ class _MainPageState extends State<MainPage>{
     ListTile(title:const Text('مجموع دریافتی'),trailing:Text(cash(i.paid)+' تومان')),
     ListTile(title:const Text('مانده بدهی'),trailing:Text(cash(i.remaining)+' تومان',style:TextStyle(color:i.remaining>0?Colors.red:Colors.green,fontWeight:FontWeight.bold))),
     if(i.payments.isNotEmpty)const ListTile(title:Text('تاریخچه پرداخت‌ها')),
-    ...i.payments.map((p)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined),title:Text(cash(p.amount)+' تومان'),subtitle:Text(p.date+(p.note.isEmpty?'':' • '+p.note)))),
+    ...i.payments.map((p)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined),title:Text(cash(p.amount)+' تومان'),subtitle:Text(p.date+(p.note.isEmpty?'':' • '+p.note)),trailing:IconButton(tooltip:'اصلاح مبلغ پرداخت',icon:const Icon(Icons.edit_outlined),onPressed:()=>editPayment(i,p)))),
     if(i.remaining>0)Padding(padding:const EdgeInsets.all(12),child:FilledButton.icon(onPressed:()=>addPayment(i),icon:const Icon(Icons.add_card),label:const Text('ثبت پرداخت جدید'))),
     Padding(padding:const EdgeInsets.fromLTRB(12,0,12,12),child:OutlinedButton.icon(onPressed:()=>printInvoice(i),icon:const Icon(Icons.print),label:const Text('چاپ / خروجی PDF فاکتور'))),
    ],
@@ -326,10 +346,28 @@ class _MainPageState extends State<MainPage>{
  Widget accountPage()=>ListView(padding:const EdgeInsets.all(14),children:[
   const Text('حساب مشتریان و مانده بدهی',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold,color:navy)),
   Card(child:ListTile(title:const Text('کل طلب فاکتورهای باز'),trailing:Text(cash(receivable)+' تومان',style:const TextStyle(fontWeight:FontWeight.bold,color:Colors.red)))),
-  ...invoices.where((i)=>i.remaining>0).map((i)=>Card(child:ListTile(
-   title:Text(i.customer),subtitle:Text('فاکتور '+i.date+' • پرداخت‌شده: '+cash(i.paid)+' تومان'),
-   trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[Text(cash(i.remaining)+' تومان',style:const TextStyle(color:Colors.red,fontWeight:FontWeight.bold)),TextButton(onPressed:()=>addPayment(i),child:const Text('ثبت پرداخت'))])
-  ))),
+  ...(){
+   final grouped=<String,List<Inv>>{};
+   for(final inv in invoices){grouped.putIfAbsent(inv.customer,()=>[]).add(inv);}
+   return grouped.entries.map((entry){
+    final list=entry.value;
+    final due=list.fold(0.0,(a,i)=>a+i.remaining);
+    final total=list.fold(0.0,(a,i)=>a+i.total);
+    final paid=list.fold(0.0,(a,i)=>a+i.paid);
+    return Card(child:ExpansionTile(
+     title:Text(entry.key),
+     subtitle:Text('کل فاکتورها: ${cash(total)} تومان • مانده: ${cash(due)} تومان'),
+     children:[
+      ListTile(title:const Text('مجموع پرداختی'),trailing:Text(cash(paid)+' تومان')),
+      ...list.map((i)=>ListTile(
+       title:Text('فاکتور ${i.date}'),
+       subtitle:Text('مبلغ: ${cash(i.total)} • پرداخت: ${cash(i.paid)} • مانده: ${cash(i.remaining)}'),
+       trailing:i.remaining>0?IconButton(icon:const Icon(Icons.add_card),tooltip:'ثبت دریافت',onPressed:()=>addPayment(i)):const Icon(Icons.check_circle,color:Colors.green),
+      )),
+     ],
+    ));
+   }).toList();
+  }(),
   const Divider(),
   const Text('حساب‌های دستی و سایر بدهی‌ها',style:TextStyle(fontWeight:FontWeight.bold)),
   Wrap(spacing:8,runSpacing:8,children:[FilledButton.tonal(onPressed:()=>addEntry('طلب'),child:const Text('ثبت طلب')),FilledButton.tonal(onPressed:()=>addEntry('بدهی'),child:const Text('ثبت بدهی')),OutlinedButton(onPressed:()=>addEntry('وصول طلب'),child:const Text('وصول طلب')),OutlinedButton(onPressed:()=>addEntry('پرداخت بدهی'),child:const Text('پرداخت بدهی'))]),
