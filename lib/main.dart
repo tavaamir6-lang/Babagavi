@@ -346,7 +346,7 @@ class _MainPageState extends State<MainPage>{
  Widget accountPage()=>ListView(padding:const EdgeInsets.all(14),children:[
   const Text('حساب مشتریان و مانده بدهی',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold,color:navy)),
   Card(child:ListTile(title:const Text('کل طلب فاکتورهای باز'),trailing:Text(cash(receivable)+' تومان',style:const TextStyle(fontWeight:FontWeight.bold,color:Colors.red)))),
-  ...(){
+  ...((){
    final grouped=<String,List<Inv>>{};
    for(final inv in invoices){grouped.putIfAbsent(inv.customer,()=>[]).add(inv);}
    return grouped.entries.map((entry){
@@ -367,7 +367,7 @@ class _MainPageState extends State<MainPage>{
      ],
     ));
    }).toList();
-  }(),
+  })(),
   const Divider(),
   const Text('حساب‌های دستی و سایر بدهی‌ها',style:TextStyle(fontWeight:FontWeight.bold)),
   Wrap(spacing:8,runSpacing:8,children:[FilledButton.tonal(onPressed:()=>addEntry('طلب'),child:const Text('ثبت طلب')),FilledButton.tonal(onPressed:()=>addEntry('بدهی'),child:const Text('ثبت بدهی')),OutlinedButton(onPressed:()=>addEntry('وصول طلب'),child:const Text('وصول طلب')),OutlinedButton(onPressed:()=>addEntry('پرداخت بدهی'),child:const Text('پرداخت بدهی'))]),
