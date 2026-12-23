@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 void main()=>runApp(const App());
 String today()=>DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+String dayKey(String value)=>value.length>=10?value.substring(0,10):value;
 double numOf(String s)=>double.tryParse(s.replaceAll(',','').replaceAll('٬','').replaceAll('٫','.'))??0;
 String cash(num n)=>NumberFormat.decimalPattern('fa').format(n);
 
@@ -22,7 +23,7 @@ class Line {
 class Inv {
  String customer,date; double discount,paid; List<Line> lines;
  Inv(this.customer,this.date,this.discount,this.paid,this.lines);
- double get total=>lines.fold(0.0,(s,l)=>s+l.total)-discount;
+ double get total=>(lines.fold(0.0,(s,l)=>s+l.total)-discount).clamp(0,double.infinity);
  double get profit=>lines.fold(0.0,(s,l)=>s+l.profit)-discount;
  Map<String,dynamic> json()=>{'customer':customer,'date':date,'discount':discount,'paid':paid,'lines':lines.map((e)=>e.json()).toList()};
  Inv.from(Map j):customer=j['customer'],date=j['date'],discount=(j['discount'] as num).toDouble(),paid=(j['paid'] as num).toDouble(),lines=(j['lines'] as List).map((e)=>Line.from(e)).toList();
@@ -49,14 +50,14 @@ class _MainPageState extends State<MainPage>{
  @override void initState(){super.initState();load();tts.setLanguage('fa-IR');}
  Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();}catch(_){}if(mounted)setState((){});}
  Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));}
- double get sales=>invoices.where((e)=>e.date==today()).fold(0.0,(s,e)=>s+e.total);
+ double get sales=>invoices.where((e)=>dayKey(e.date)==DateFormat('yyyy-MM-dd').format(DateTime.now())).fold(0.0,(s,e)=>s+e.total);
  double get profit=>invoices.where((e)=>e.date==today()).fold(0.0,(s,e)=>s+e.profit);
  double get receivable=>entries.where((e)=>e.type=='طلب').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='وصول طلب').fold(0.0,(s,e)=>s+e.amount);
  double get payable=>entries.where((e)=>e.type=='بدهی').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='پرداخت بدهی').fold(0.0,(s,e)=>s+e.amount);
  Future<void> voiceStart()async{if(!ready)ready=await speech.initialize();if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:3),onResult:(r){voice.text=r.recognizedWords;if(r.finalResult)saveVoice();});setState(()=>listening=true);}
  Future<void> saveVoice()async{final s=voice.text.trim();if(s.isEmpty)return;purchases.insert(0,DateTime.now().toString().substring(0,16)+' — '+s);await save();setState((){message='گفتار ثبت شد: '+s;listening=false;});await tts.speak('خرید ثبت شد');voice.clear();}
- double stockOf(String name)=>stockMoves.where((m)=>m.name.toLowerCase()==name.toLowerCase()).fold(0.0,(s,m)=>s+(m.type=='ورود'?m.qty:-m.qty));
- Map<String,double> get stockSummary {final result=<String,double>{};for(final m in stockMoves){result[m.name]=(result[m.name]??0)+(m.type=='ورود'?m.qty:-m.qty);}return result;}
+ double stockOf(String name)=>stockMoves.where((m)=>m.name.trim().toLowerCase()==name.trim().toLowerCase()).fold(0.0,(s,m)=>s+(m.type=='ورود'?m.qty:-m.qty));
+ Map<String,double> get stockSummary {final result=<String,double>{};for(final m in stockMoves){final key=m.name.trim();result[key]=(result[key]??0)+(m.type=='ورود'?m.qty:-m.qty);}return result;}
  void addStockMove(String type){
   final name=TextEditingController(),qty=TextEditingController(),note=TextEditingController();
   showDialog(context:context,builder:(d)=>AlertDialog(title:Text(type=='ورود'?'افزایش موجودی مواد اولیه':'ثبت مصرف مواد اولیه'),content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -65,7 +66,7 @@ class _MainPageState extends State<MainPage>{
    TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
   ]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:()async{
    final n=name.text.trim(),q=numOf(qty.text);
-   if(n.isEmpty||q<=0)return;
+   if(n.isEmpty||q<=0){setState(()=>message='نام ماده و مقدار بیشتر از صفر را وارد کن.');return;}
    if(type=='مصرف'&&q>stockOf(n)){setState(()=>message='موجودی کافی نیست؛ موجودی فعلی: '+cash(stockOf(n))+' کیلوگرم');return;}
    stockMoves.insert(0,StockMove(n,type,note.text.trim(),DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now()),q));
    await save();setState(()=>message=type=='ورود'?'موجودی ثبت شد':'مصرف ثبت شد و از موجودی کم شد');
@@ -134,7 +135,7 @@ class _MainPageState extends State<MainPage>{
      decoration:const InputDecoration(labelText:'درصد تخفیف (مثلاً ۲۰)'),
      onChanged:(_)=>refresh((){})),
     Text('مبلغ تخفیف: \${cash(discountAmount())} تومان'),
-    Text('مبلغ نهایی: \${cash(subtotal()-discountAmount())} تومان',
+    Text('مبلغ نهایی: \${cash((subtotal()-discountAmount()).clamp(0,double.infinity))} تومان',
      style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
     TextField(controller:paid,keyboardType:TextInputType.number,
      decoration:const InputDecoration(labelText:'مبلغ دریافتی (تومان)')),
@@ -142,7 +143,8 @@ class _MainPageState extends State<MainPage>{
    actions:[
     TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),
     FilledButton(onPressed:()async{
-     if(lines.isEmpty)return;
+     if(lines.isEmpty){return;}
+     if(percent()>100||percent()<0)return;
      final inv=Inv(customer.text.trim().isEmpty?'مشتری نقدی':customer.text.trim(),
       today(),discountAmount(),numOf(paid.text),List.of(lines));
      invoices.insert(0,inv);
