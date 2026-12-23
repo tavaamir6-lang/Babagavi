@@ -16,6 +16,7 @@ jobs:
           mkdir -p /tmp/babagavi
           cd /tmp/babagavi
           flutter create --platforms=android --project-name babagavi --org com.babagavi .
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           cp -r "$GITHUB_WORKSPACE/lib" .
           cp "$GITHUB_WORKSPACE/pubspec.yaml" .
           flutter pub get
