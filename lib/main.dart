@@ -61,10 +61,10 @@ class _MainPageState extends State<MainPage>{
  String normalizeDigits(String s)=>s.replaceAllMapped(RegExp(r'[۰-۹٠-٩]'),(m){const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩';final x=m[0]!;final i=fa.indexOf(x);return (i>=0?i:ar.indexOf(x)).toString();});
  double? spokenNumber(String raw){
   final s=normalizeDigits(raw).replaceAll('٬','').replaceAll('٫','.');
-  final direct=RegExp(r'\\d+(?:\\.\\d+)?').firstMatch(s);
+  final direct=RegExp(r'\d+(?:\.\d+)?').firstMatch(s);
   if(direct!=null)return double.tryParse(direct.group(0)!);
   const ones={'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'هفده':17,'هجده':18,'نوزده':19,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90,'صد':100};
-  final words=s.split(RegExp(r'[\\s،,]+')).where((x)=>x.isNotEmpty).toList();
+  final words=s.split(RegExp(r'[\s،,]+')).where((x)=>x.isNotEmpty).toList();
   double total=0;for(final w in words){if(ones.containsKey(w))total+=ones[w]!;}
   return total>0?total:null;
  }
@@ -82,7 +82,7 @@ class _MainPageState extends State<MainPage>{
   final lower=s.toLowerCase();
   final isAdd=RegExp(r'اضاف|وارد|خرید|گرفتم|خریدم|رسید|تحویل').hasMatch(lower);
   final isRemove=RegExp(r'کم|کسر|مصرف|خارج|برداشتم|استفاده').hasMatch(lower);
-  final name=s.replaceAll(RegExp(r'\\d+(?:\\.\\d+)?'),' ')
+  final name=s.replaceAll(RegExp(r'\d+(?:\.\d+)?'),' ')
    .replaceAll(RegExp(r'یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد'),' ')
    .replaceAll(RegExp(r'کیلوگرم|کیلو|گرم|عدد|تا|مقدار|موجودی|اضافه|شد|شده|کن|کردم|کرد|وارد|خرید|خریدم|گرفتم|رسید|تحویل|کم|کسر|مصرف|خارج|برداشتم|استفاده|از|به|برای'),' ')
    .replaceAll(RegExp(r'[،,.؛:]+'),' ').trim();
@@ -93,7 +93,7 @@ class _MainPageState extends State<MainPage>{
   if(type=='مصرف'&&amount>stockOf(name)){setState(()=>message='موجودی $name کافی نیست؛ موجودی فعلی: '+cash(stockOf(name))+' کیلوگرم');return;}
   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
    title:const Text('تأیید ثبت صوتی موجودی'),
-   content:Text('ماده: $name\\nمقدار: '+cash(amount)+' کیلوگرم\\nعملیات: '+(isAdd?'افزایش موجودی':'کاهش موجودی')),
+   content:Text('ماده: $name\nمقدار: '+cash(amount)+' کیلوگرم\nعملیات: '+(isAdd?'افزایش موجودی':'کاهش موجودی')),
    actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('اصلاح / لغو')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('تأیید و ثبت'))]));
   if(ok==true){stockMoves.insert(0,StockMove(name,type,'ثبت با فرمان صوتی',DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now()),amount));await save();setState(()=>message='ثبت شد: $name — '+(isAdd?'+':'−')+cash(amount)+' کیلوگرم');}
  }
