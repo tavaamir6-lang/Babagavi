@@ -481,11 +481,14 @@ class _MainPageState extends State<MainPage>{
     final due=list.fold(0.0,(a,i)=>a+i.remaining);
     final total=list.fold(0.0,(a,i)=>a+i.total);
     final paid=list.fold(0.0,(a,i)=>a+i.paid);
+    final paymentHistory=list.expand((invoice)=>invoice.payments.map((payment)=>MapEntry(invoice,payment))).toList()..sort((a,b)=>a.value.date.compareTo(b.value.date));
     return Card(child:ExpansionTile(
      title:Text(entry.key),
      subtitle:Text('کل فاکتورها: ${cash(total)} تومان • مانده: ${cash(due)} تومان'),
      children:[
-      ListTile(title:const Text('مجموع پرداختی'),trailing:Text(cash(paid)+' تومان')),\n      const ListTile(title:Text('گردش پرداخت‌های مشتری')),\n      ...list.expand((invoice)=>invoice.payments.map((payment)=>MapEntry(invoice,payment))).toList()..sort((a,b)=>a.value.date.compareTo(b.value.date)).map((item)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined,color:Colors.green),title:Text('${cash(item.value.amount)} تومان'),subtitle:Text('${item.value.date} • فاکتور ${item.key.date}'+(item.value.note.isEmpty?'':' • '+item.value.note)))),
+      ListTile(title:const Text('مجموع پرداختی'),trailing:Text(cash(paid)+' تومان')),
+      const ListTile(title:Text('گردش پرداخت‌های مشتری')),
+      ...paymentHistory.map((item)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined,color:Colors.green),title:Text('${cash(item.value.amount)} تومان'),subtitle:Text('${item.value.date} • فاکتور ${item.key.date}'+(item.value.note.isEmpty?'':' • '+item.value.note)))),
       ...list.map((i)=>ListTile(
        title:Text('فاکتور ${i.date}'),
        subtitle:Text('مبلغ: ${cash(i.total)} • پرداخت: ${cash(i.paid)} • مانده: ${cash(i.remaining)}'),
