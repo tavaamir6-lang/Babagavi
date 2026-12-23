@@ -5,123 +5,56 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
-void main() => runApp(const BabaGaviApp());
+void main()=>runApp(const App());
+String today()=>DateFormat('yyyy-MM-dd').format(DateTime.now());
+double numOf(String s)=>double.tryParse(s.replaceAll(',','').replaceAll('٬','').replaceAll('٫','.'))??0;
+String cash(num n)=>NumberFormat.decimalPattern('fa').format(n);
 
-class Purchase {
-  final String item, unit, date, original;
-  final double quantity;
-  Purchase(this.item, this.quantity, this.unit, this.date, this.original);
-  Map<String, dynamic> toJson() => {'item':item,'quantity':quantity,'unit':unit,'date':date,'original':original};
-  factory Purchase.fromJson(Map<String,dynamic> j) => Purchase(j['item'], (j['quantity'] as num).toDouble(), j['unit'], j['date'], j['original'] ?? '');
+class Line {
+ String name,unit; double qty,price,cost;
+ Line(this.name,this.qty,this.unit,this.price,this.cost);
+ double get total=>qty*price;
+ double get profit=>qty*(price-cost);
+ Map<String,dynamic> json()=>{'name':name,'qty':qty,'unit':unit,'price':price,'cost':cost};
+ Line.from(Map j):name=j['name'],qty=(j['qty'] as num).toDouble(),unit=j['unit'],price=(j['price'] as num).toDouble(),cost=(j['cost'] as num).toDouble();
 }
-
-class BabaGaviApp extends StatelessWidget {
-  const BabaGaviApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner:false, title:'دفتر خرید بابا',
-    theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF176B55)),useMaterial3:true),
-    home:const HomePage());
+class Inv {
+ String customer,date; double discount,paid; List<Line> lines;
+ Inv(this.customer,this.date,this.discount,this.paid,this.lines);
+ double get total=>lines.fold(0.0,(s,l)=>s+l.total)-discount;
+ double get profit=>lines.fold(0.0,(s,l)=>s+l.profit)-discount;
+ Map<String,dynamic> json()=>{'customer':customer,'date':date,'discount':discount,'paid':paid,'lines':lines.map((e)=>e.json()).toList()};
+ Inv.from(Map j):customer=j['customer'],date=j['date'],discount=(j['discount'] as num).toDouble(),paid=(j['paid'] as num).toDouble(),lines=(j['lines'] as List).map((e)=>Line.from(e)).toList();
 }
-
-class HomePage extends StatefulWidget {
-  const HomePage({super.key});
-  @override State<HomePage> createState()=>_HomePageState();
+class Entry {
+ String person,type,note,date; double amount;
+ Entry(this.person,this.type,this.note,this.date,this.amount);
+ Map<String,dynamic> json()=>{'person':person,'type':type,'note':note,'date':date,'amount':amount};
+ Entry.from(Map j):person=j['person'],type=j['type'],note=j['note'],date=j['date'],amount=(j['amount'] as num).toDouble();
 }
-
-class _HomePageState extends State<HomePage> {
-  final speech=stt.SpeechToText();
-  final tts=FlutterTts();
-  final input=TextEditingController();
-  List<Purchase> purchases=[];
-  bool ready=false, listening=false;
-  String status='برای ثبت خرید، دکمه میکروفون را بزنید.';
-
-  @override void initState(){super.initState();load();tts.setLanguage('fa-IR');tts.setSpeechRate(0.45);}
-  Future<void> load() async {
-    final p=await SharedPreferences.getInstance();
-    try { purchases=(jsonDecode(p.getString('purchases')??'[]') as List).map((e)=>Purchase.fromJson(e)).toList(); } catch (_) {}
-    if(mounted)setState((){});
-  }
-  Future<void> save() async {
-    final p=await SharedPreferences.getInstance();
-    await p.setString('purchases',jsonEncode(purchases.map((e)=>e.toJson()).toList()));
-  }
-  String normalize(String s) {
-    const fa='۰۱۲۳۴۵۶۷۸۹', ar='٠١٢٣٤٥٦٧٨٩';
-    for(int i=0;i<10;i++){s=s.replaceAll(fa[i],'$i').replaceAll(ar[i],'$i');}
-    return s.replaceAll('ي','ی').replaceAll('ك','ک').trim();
-  }
-  double? numberOf(String w) {
-    final n=double.tryParse(w.replaceAll(',','.')); if(n!=null)return n;
-    const nums={'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'پانزده':15,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'صد':100};
-    return nums[w]?.toDouble();
-  }
-  Future<void> startVoice() async {
-    if(!ready){
-      ready=await speech.initialize(
-        onStatus:(s){if(s=='notListening'&&mounted)setState(()=>listening=false);},
-        onError:(_){if(mounted)setState(()=>status='تشخیص صدا انجام نشد؛ دوباره امتحان کنید.');});
-    }
-    if(!ready){setState(()=>status='تشخیص گفتار روی این گوشی در دسترس نیست.');return;}
-    await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:3),
-      onResult:(r){input.text=r.recognizedWords;if(r.finalResult)register(input.text);});
-    setState((){listening=true;status='دارم گوش می‌دهم… مثلاً بگویید: امروز ۳۰ کیلو پسته گرفتم.';});
-  }
-  Future<void> register(String spoken) async {
-    final words=normalize(spoken).split(RegExp(r'\s+'));
-    int index=-1; double? qty;
-    for(int i=0;i<words.length;i++){final n=numberOf(words[i]);if(n!=null){index=i;qty=n;break;}}
-    if(index<0||qty==null||index+1>=words.length){
-      setState(()=>status='مقدار و نام جنس را واضح بگویید؛ مثلاً ۳۰ کیلو پسته خریدم.');
-      await tts.speak('لطفاً مقدار و نام جنس را دوباره بگویید.');return;
-    }
-    String unit='کیلو'; int start=index+1;
-    if(['کیلو','کیلوگرم','گرم','عدد','کیسه','جعبه','تن','لیتر'].contains(words[start])){
-      unit=words[start]=='کیلوگرم'?'کیلو':words[start];start++;
-    }
-    const stop={'خریدم','گرفتم','خریدیم','تهیه','کردم','امروز','دیروز'};
-    final itemWords=<String>[];
-    for(int i=start;i<words.length;i++){if(stop.contains(words[i]))break;itemWords.add(words[i]);}
-    if(itemWords.isEmpty){setState(()=>status='نام جنس مشخص نشد.');await tts.speak('نام جنس مشخص نشد.');return;}
-    final item=itemWords.join(' ');
-    final today=DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final p=Purchase(item,qty,unit,today,spoken);
-    setState((){purchases.insert(0,p);status=qty.toString()+' '+unit+' '+item+' ثبت شد.';});
-    await save();await tts.speak(qty.toString()+' '+unit+' '+item+' ثبت شد.');input.clear();
-  }
-  String fmt(double n)=>n==n.roundToDouble()?n.toInt().toString():n.toString();
-
-  @override Widget build(BuildContext context) {
-    final today=DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final todays=purchases.where((p)=>p.date==today).toList();
-    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-      appBar:AppBar(title:const Text('دفتر خرید بابا',style:TextStyle(fontWeight:FontWeight.bold)),centerTitle:true),
-      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
-        Card(color:Theme.of(context).colorScheme.primaryContainer,child:Padding(padding:const EdgeInsets.all(18),child:Column(children:[
-          const Icon(Icons.record_voice_over_rounded,size:42),
-          const SizedBox(height:8),
-          const Text('خریدت رو با صدا ثبت کن',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-          const SizedBox(height:6),
-          const Text('مثلاً بگو: امروز ۳۰ کیلو پسته گرفتم',textAlign:TextAlign.center),
-          const SizedBox(height:16),
-          FilledButton.icon(onPressed:() async {if(listening){await speech.stop();setState(()=>listening=false);}else{await startVoice();}},
-            icon:Icon(listening?Icons.stop:Icons.mic),label:Text(listening?'توقف ضبط':'شروع صحبت'),
-            style:FilledButton.styleFrom(minimumSize:const Size(double.infinity,54))),
-          const SizedBox(height:10),Text(status,textAlign:TextAlign.center),
-        ]))),
-        const SizedBox(height:14),
-        TextField(controller:input,decoration:InputDecoration(labelText:'یا جمله را اینجا بنویسید',hintText:'مثلاً ۳۰ کیلو پسته خریدم',border:const OutlineInputBorder(),
-          suffixIcon:IconButton(icon:const Icon(Icons.check_circle),onPressed:()=>register(input.text)))),
-        const SizedBox(height:20),
-        Text('خریدهای امروز ('+todays.length.toString()+')',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-        if(todays.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('هنوز خریدی برای امروز ثبت نشده است.',textAlign:TextAlign.center))),
-        ...todays.map((p)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
-          title:Text(p.item,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(p.original),
-          trailing:Text(fmt(p.quantity)+' '+p.unit,style:const TextStyle(fontWeight:FontWeight.bold))))),
-        const SizedBox(height:18),
-        Text('همه خریدها ('+purchases.length.toString()+')',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-        ...purchases.skip(todays.length).map((p)=>Card(child:ListTile(title:Text(p.item),subtitle:Text(p.date),trailing:Text(fmt(p.quantity)+' '+p.unit)))),
-      ]))));
-  }
+class App extends StatelessWidget {const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(debugShowCheckedModeBanner:false,title:'دفتر حساب بابا',theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff176b55)),useMaterial3:true),home:const MainPage());}
+class MainPage extends StatefulWidget{const MainPage({super.key});@override State<MainPage> createState()=>_MainPageState();}
+class _MainPageState extends State<MainPage>{
+ final speech=stt.SpeechToText(),tts=FlutterTts(); final voice=TextEditingController();
+ List<Inv> invoices=[];List<Entry> entries=[];List<String> purchases=[];
+ int tab=0;bool listening=false,ready=false;String message='مثلاً بگو: امروز ۳۰ کیلو پسته گرفتم';
+ @override void initState(){super.initState();load();tts.setLanguage('fa-IR');}
+ Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));}catch(_){}if(mounted)setState((){});}
+ Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));}
+ double get sales=>invoices.where((e)=>e.date==today()).fold(0.0,(s,e)=>s+e.total);
+ double get profit=>invoices.where((e)=>e.date==today()).fold(0.0,(s,e)=>s+e.profit);
+ double get receivable=>entries.where((e)=>e.type=='طلب').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='وصول طلب').fold(0.0,(s,e)=>s+e.amount);
+ double get payable=>entries.where((e)=>e.type=='بدهی').fold(0.0,(s,e)=>s+e.amount)-entries.where((e)=>e.type=='پرداخت بدهی').fold(0.0,(s,e)=>s+e.amount);
+ Future<void> voiceStart()async{if(!ready)ready=await speech.initialize();if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:3),onResult:(r){voice.text=r.recognizedWords;if(r.finalResult)saveVoice();});setState(()=>listening=true);}
+ Future<void> saveVoice()async{final s=voice.text.trim();if(s.isEmpty)return;purchases.insert(0,DateTime.now().toString().substring(0,16)+' — '+s);await save();setState((){message='گفتار ثبت شد: '+s;listening=false;});await tts.speak('خرید ثبت شد');voice.clear();}
+ void addEntry(String type){final p=TextEditingController(),a=TextEditingController(),n=TextEditingController();showDialog(context:context,builder:(d)=>AlertDialog(title:Text('ثبت '+type),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:p,decoration:const InputDecoration(labelText:'نام شخص')),TextField(controller:a,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ تومان')),TextField(controller:n,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:()async{if(numOf(a.text)<=0)return;entries.insert(0,Entry(p.text,type,n.text,today(),numOf(a.text)));await save();setState((){});if(d.mounted)Navigator.pop(d);},child:const Text('ثبت'))]));}
+ void newInvoice(){final customer=TextEditingController(),name=TextEditingController(),qty=TextEditingController(text:'1'),price=TextEditingController(),cost=TextEditingController(),discount=TextEditingController(text:'0'),paid=TextEditingController(text:'0');final lines=<Line>[];showDialog(context:context,builder:(d)=>StatefulBuilder(builder:(d,refresh)=>AlertDialog(title:const Text('فاکتور جدید'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:customer,decoration:const InputDecoration(labelText:'نام مشتری')),TextField(controller:name,decoration:const InputDecoration(labelText:'نام جنس')),Row(children:[Expanded(child:TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد'))),Expanded(child:TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت فروش واحد')))]),TextField(controller:cost,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت خرید واحد')),FilledButton.tonal(onPressed:(){if(name.text.trim().isEmpty||numOf(qty.text)<=0)return;lines.add(Line(name.text,numOf(qty.text),'عدد',numOf(price.text),numOf(cost.text)));name.clear();qty.text='1';price.clear();cost.clear();refresh((){});},child:const Text('افزودن ردیف')),...lines.map((l)=>ListTile(title:Text(l.name),subtitle:Text(cash(l.qty)+' × '+cash(l.price)),trailing:Text(cash(l.total)))),TextField(controller:discount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تخفیف تومان')),Text('جمع: '+cash(lines.fold(0.0,(s,l)=>s+l.total)-numOf(discount.text))+' تومان'),TextField(controller:paid,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ دریافتی تومان'))])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:()async{if(lines.isEmpty)return;final inv=Inv(customer.text.isEmpty?'مشتری نقدی':customer.text,today(),numOf(discount.text),numOf(paid.text),List.of(lines));invoices.insert(0,inv);if(inv.total>inv.paid)entries.insert(0,Entry(inv.customer,'طلب','مانده فاکتور',today(),inv.total-inv.paid));await save();setState((){});if(d.mounted)Navigator.pop(d);},child:const Text('ثبت فاکتور'))]));}
+ Widget stat(String label,double amount)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label),Text(cash(amount)+' تومان',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))])));
+ Widget home()=>ListView(padding:const EdgeInsets.all(14),children:[const Text('خلاصه حساب امروز',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),stat('فروش امروز',sales),stat('سود ناخالص امروز',profit),stat('طلب باقی‌مانده',receivable),stat('بدهی باقی‌مانده',payable),FilledButton.icon(onPressed:newInvoice,icon:const Icon(Icons.receipt),label:const Text('فاکتور جدید')),...invoices.take(5).map((i)=>ListTile(title:Text(i.customer),subtitle:Text(i.date),trailing:Text(cash(i.total)+' تومان')))]);
+ Widget voicePage()=>ListView(padding:const EdgeInsets.all(14),children:[const Text('ثبت خرید با صدا',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(message),FilledButton.icon(onPressed:()async{if(listening){await speech.stop();setState(()=>listening=false);}else{await voiceStart();}},icon:const Icon(Icons.mic),label:Text(listening?'توقف':'شروع صحبت')),TextField(controller:voice,decoration:InputDecoration(labelText:'یا جمله را تایپ کن',suffixIcon:IconButton(onPressed:saveVoice,icon:const Icon(Icons.check)))),...purchases.map((p)=>Card(child:ListTile(title:Text(p))))]);
+ Widget invoicePage()=>ListView(padding:const EdgeInsets.all(14),children:[FilledButton.icon(onPressed:newInvoice,icon:const Icon(Icons.add),label:const Text('ثبت فاکتور')),...invoices.map((i)=>Card(child:ExpansionTile(title:Text(i.customer),subtitle:Text(i.date+' — '+cash(i.total)+' تومان'),children:[...i.lines.map((l)=>ListTile(title:Text(l.name),trailing:Text(cash(l.total)))),ListTile(title:const Text('سود ناخالص'),trailing:Text(cash(i.profit)+' تومان')),ListTile(title:const Text('دریافتی'),trailing:Text(cash(i.paid)+' تومان'))])))]);
+ Widget accountPage()=>ListView(padding:const EdgeInsets.all(14),children:[Wrap(spacing:8,runSpacing:8,children:[FilledButton.tonal(onPressed:()=>addEntry('طلب'),child:const Text('ثبت طلب')),FilledButton.tonal(onPressed:()=>addEntry('بدهی'),child:const Text('ثبت بدهی')),OutlinedButton(onPressed:()=>addEntry('وصول طلب'),child:const Text('وصول طلب')),OutlinedButton(onPressed:()=>addEntry('پرداخت بدهی'),child:const Text('پرداخت بدهی'))]),Text('طلب مانده: '+cash(receivable)+' تومان'),Text('بدهی مانده: '+cash(payable)+' تومان'),...entries.map((e)=>Card(child:ListTile(title:Text(e.person+' — '+e.type),subtitle:Text(e.note+' • '+e.date),trailing:Text(cash(e.amount)+' تومان'))))]);
+ @override Widget build(BuildContext c){final pages=[home(),voicePage(),invoicePage(),accountPage(),const Calculator()];return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('دفتر حساب بابا'),centerTitle:true),body:SafeArea(child:pages[tab]),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'خانه'),NavigationDestination(icon:Icon(Icons.mic),label:'خرید صوتی'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'فاکتور'),NavigationDestination(icon:Icon(Icons.account_balance_wallet),label:'حساب‌ها'),NavigationDestination(icon:Icon(Icons.calculate),label:'ماشین‌حساب')])));}
 }
+class Calculator extends StatefulWidget{const Calculator({super.key});@override State<Calculator> createState()=>_CalculatorState();}
+class _CalculatorState extends State<Calculator>{final a=TextEditingController(),b=TextEditingController();String op='+',result='0';void calculate(){final x=numOf(a.text),y=numOf(b.text);double? z;if(op=='+')z=x+y;if(op=='−')z=x-y;if(op=='×')z=x*y;if(op=='÷'&&y!=0)z=x/y;setState(()=>result=z==null?'تقسیم بر صفر ممکن نیست':cash(z));}@override Widget build(BuildContext c)=>ListView(padding:const EdgeInsets.all(18),children:[const Text('ماشین‌حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),TextField(controller:a,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عدد اول')),Wrap(spacing:8,children:['+','−','×','÷'].map((s)=>ChoiceChip(label:Text(s),selected:op==s,onSelected:(_)=>setState(()=>op=s))).toList()),TextField(controller:b,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عدد دوم')),FilledButton(onPressed:calculate,child:const Text('محاسبه')),const SizedBox(height:18),Text('نتیجه: '+result,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold))]);}
