@@ -1,0 +1,28 @@
+name: Build Babagavi APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Android project and build APK
+        run: |
+          mkdir -p /tmp/babagavi
+          cd /tmp/babagavi
+          flutter create --platforms=android --project-name babagavi --org com.babagavi .
+          cp -r "$GITHUB_WORKSPACE/lib" .
+          cp "$GITHUB_WORKSPACE/pubspec.yaml" .
+          flutter pub get
+          flutter build apk --release
+          mkdir -p "$GITHUB_WORKSPACE/build-output"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/build-output/Babagavi.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Babagavi-Android-APK
+          path: build-output/Babagavi.apk
