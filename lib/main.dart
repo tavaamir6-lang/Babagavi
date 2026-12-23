@@ -118,13 +118,13 @@ class _MainPageState extends State<MainPage>{
    return;
   }
   final total=parsed.fold<double>(0,(sum,item)=>sum+item.value);
-  final lines=parsed.map((item)=>'\${item.key}: \${cash(item.value)} کیلوگرم').join('\n');
+  final lines=parsed.map((item)=>'${item.key}: ${cash(item.value)} کیلوگرم').join('\n');
   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
    title:const Text('تأیید مصرف روزانه'),
    content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('متن تشخیص‌داده‌شده:\n$raw'),
     const SizedBox(height:10),Text(lines),const Divider(),
-    Text('جمع مصرف: \${cash(total)} کیلوگرم',style:const TextStyle(fontWeight:FontWeight.bold)),
+    Text('جمع مصرف: ${cash(total)} کیلوگرم',style:const TextStyle(fontWeight:FontWeight.bold)),
     const SizedBox(height:6),const Text('اگر نام یا مقدار اشتباه است، لغو کن و دوباره ویس بگیر.'),
    ]),
    actions:[
@@ -136,20 +136,20 @@ class _MainPageState extends State<MainPage>{
    final date=DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now());
    for(final item in parsed){stockMoves.insert(0,StockMove(item.key,'مصرف','مصرف روزانه با ویس',date,item.value));}
    await save();
-   setState(()=>message='مصرف روزانه ثبت شد؛ \${parsed.length} قلم، جمعاً \${cash(total)} کیلوگرم.');
+   setState(()=>message='مصرف روزانه ثبت شد؛ ${parsed.length} قلم، جمعاً ${cash(total)} کیلوگرم.');
    await tts.speak('مصرف روزانه ثبت شد');
   }
  }
 
  String aiContext(){
-  final stock=stockSummary.entries.map((e)=>'\${e.key}: \${cash(e.value)} کیلو').join('\n');
+  final stock=stockSummary.entries.map((e)=>'${e.key}: ${cash(e.value)} کیلو').join('\n');
   final customerTotals=<String,double>{};
   for(final inv in invoices){customerTotals[inv.customer]=(customerTotals[inv.customer]??0)+inv.remaining;}
-  final debts=customerTotals.entries.map((e)=>'\${e.key}: \${cash(e.value)} تومان مانده').join('\n');
-  final recent=invoices.take(30).map((i)=>'\${i.customer} | تاریخ \${i.date} | کل \${cash(i.total)} | پرداخت \${cash(i.paid)} | مانده \${cash(i.remaining)}').join('\n');
+  final debts=customerTotals.entries.map((e)=>'${e.key}: ${cash(e.value)} تومان مانده').join('\n');
+  final recent=invoices.take(30).map((i)=>'${i.customer} | تاریخ ${i.date} | کل ${cash(i.total)} | پرداخت ${cash(i.paid)} | مانده ${cash(i.remaining)}').join('\n');
   final todayKey=DateFormat('yyyy/MM/dd').format(DateTime.now());
-  final usedToday=stockMoves.where((m)=>m.type=='مصرف'&&m.date.startsWith(todayKey)).map((m)=>'\${m.name}: \${cash(m.qty)} کیلو').join('\n');
-  return 'موجودی فعلی:\n$stock\nمصرف امروز:\n$usedToday\nمانده مشتریان:\n$debts\nفاکتورهای اخیر:\n$recent\nفروش امروز: \${cash(sales)} تومان\nطلب کل: \${cash(receivable)} تومان\nبدهی کل: \${cash(payable)} تومان';
+  final usedToday=stockMoves.where((m)=>m.type=='مصرف'&&m.date.startsWith(todayKey)).map((m)=>'${m.name}: ${cash(m.qty)} کیلو').join('\n');
+  return 'موجودی فعلی:\n$stock\nمصرف امروز:\n$usedToday\nمانده مشتریان:\n$debts\nفاکتورهای اخیر:\n$recent\nفروش امروز: ${cash(sales)} تومان\nطلب کل: ${cash(receivable)} تومان\nبدهی کل: ${cash(payable)} تومان';
  }
  Future<void> sendAiMessage([String? supplied])async{
   final text=(supplied??aiInput.text).trim();
