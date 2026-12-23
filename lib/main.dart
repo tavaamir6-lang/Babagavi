@@ -346,7 +346,7 @@ class _MainPageState extends State<MainPage>{
   final customer=TextEditingController(),name=TextEditingController(),
     cartons=TextEditingController(text:'1'),kgPerCarton=TextEditingController(text:'5'),
     pricePerKg=TextEditingController(),costPerKg=TextEditingController(),
-    discountValue=TextEditingController(text:'0'),paid=TextEditingController(text:'0');
+    discountValue=TextEditingController(text:'20'),paid=TextEditingController(text:'0');
   final lines=<Line>[];
   String discountMode='درصدی';
   double subtotal()=>lines.fold(0.0,(s,l)=>s+l.total);
@@ -402,7 +402,7 @@ class _MainPageState extends State<MainPage>{
      onChanged:(_)=>refresh((){})),
     Text('مبلغ کسرشده بابت تخفیف: ${cash(discountAmount())} تومان',style:const TextStyle(color:Colors.green,fontWeight:FontWeight.w600)),
     Text('مبلغ نهایی قابل پرداخت: ${cash((subtotal()-discountAmount()).clamp(0,double.infinity))} تومان',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
-    TextField(controller:paid,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'دریافتی اولیه (تومان)')),
+    TextField(controller:paid,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'دریافتی اولیه (تومان)'),onChanged:(_)=>refresh((){})),
     Text('مانده پس از دریافتی: ${cash(((subtotal()-discountAmount())-numOf(paid.text)).clamp(0,double.infinity))} تومان'),
    ])),
    actions:[
@@ -437,7 +437,7 @@ class _MainPageState extends State<MainPage>{
     ListTile(title:const Text('مجموع دریافتی'),trailing:Text(cash(i.paid)+' تومان')),
     ListTile(title:const Text('مانده بدهی'),trailing:Text(cash(i.remaining)+' تومان',style:TextStyle(color:i.remaining>0?Colors.red:Colors.green,fontWeight:FontWeight.bold))),
     if(i.payments.isNotEmpty)const ListTile(title:Text('تاریخچه پرداخت‌ها')),
-    ...i.payments.map((p)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined),title:Text(cash(p.amount)+' تومان'),subtitle:Text(p.date+(p.note.isEmpty?'':' • '+p.note)),trailing:IconButton(tooltip:'اصلاح مبلغ پرداخت',icon:const Icon(Icons.edit_outlined),onPressed:()=>editPayment(i,p)))),
+    ...i.payments.asMap().entries.map((entry){final index=entry.key,payment=entry.value;final paidBefore=i.payments.take(index+1).fold(i.legacyPaid,(sum,p)=>sum+p.amount);final balance=(i.total-paidBefore).clamp(0,double.infinity).toDouble();return ListTile(dense:true,leading:const Icon(Icons.payments_outlined),title:Text(cash(payment.amount)+' تومان'),subtitle:Text(payment.date+(payment.note.isEmpty?'':' • '+payment.note)+'\nمانده پس از پرداخت: ${cash(balance)} تومان'),isThreeLine:true,trailing:IconButton(tooltip:'اصلاح مبلغ پرداخت',icon:const Icon(Icons.edit_outlined),onPressed:()=>editPayment(i,payment)));}),
     if(i.remaining>0)Padding(padding:const EdgeInsets.all(12),child:FilledButton.icon(onPressed:()=>addPayment(i),icon:const Icon(Icons.add_card),label:const Text('ثبت پرداخت جدید'))),
     Padding(padding:const EdgeInsets.fromLTRB(12,0,12,12),child:OutlinedButton.icon(onPressed:()=>printInvoice(i),icon:const Icon(Icons.print),label:const Text('چاپ / خروجی PDF فاکتور'))),
    ],
@@ -485,7 +485,7 @@ class _MainPageState extends State<MainPage>{
      title:Text(entry.key),
      subtitle:Text('کل فاکتورها: ${cash(total)} تومان • مانده: ${cash(due)} تومان'),
      children:[
-      ListTile(title:const Text('مجموع پرداختی'),trailing:Text(cash(paid)+' تومان')),
+      ListTile(title:const Text('مجموع پرداختی'),trailing:Text(cash(paid)+' تومان')),\n      const ListTile(title:Text('گردش پرداخت‌های مشتری')),\n      ...list.expand((invoice)=>invoice.payments.map((payment)=>MapEntry(invoice,payment))).toList()..sort((a,b)=>a.value.date.compareTo(b.value.date)).map((item)=>ListTile(dense:true,leading:const Icon(Icons.payments_outlined,color:Colors.green),title:Text('${cash(item.value.amount)} تومان'),subtitle:Text('${item.value.date} • فاکتور ${item.key.date}'+(item.value.note.isEmpty?'':' • '+item.value.note)))),
       ...list.map((i)=>ListTile(
        title:Text('فاکتور ${i.date}'),
        subtitle:Text('مبلغ: ${cash(i.total)} • پرداخت: ${cash(i.paid)} • مانده: ${cash(i.remaining)}'),
