@@ -359,11 +359,15 @@ class _MainPageState extends State<MainPage>{
     const numberWords='یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد';
     final numberToken='(?:\\d+(?:\\.\\d+)?|$numberWords)';
     final found=<String>[];
+    final matchedRanges=<List<int>>[];
     final entries=productCatalog.entries.toList()..sort((a,b)=>b.key.length.compareTo(a.key.length));
     for(final entry in entries){
      final product=entry.key;
-     final match=RegExp('($numberToken)\\s*(کارتن|کارتون|کیلوگرم|کیلو)?\\s*(?:بستنی)?\\s*'+RegExp.escape(product),caseSensitive:false).firstMatch(spoken);
+     final optionalIceCream=product.startsWith('بستنی ')?'':'(?:بستنی)?\\\\s*';
+     final match=RegExp('($numberToken)\\\\s*(کارتن|کارتون|کیلوگرم|کیلو)?\\\\s*'+optionalIceCream+RegExp.escape(product),caseSensitive:false).firstMatch(spoken);
+     if(match!=null&&matchedRanges.any((range)=>match.start<range[1]&&match.end>range[0]))continue;
      if(match==null)continue;
+     matchedRanges.add([match.start,match.end]);
      final rawQty=match.group(1)!;
      final quantity=double.tryParse(rawQty)??spokenNumber(rawQty);
      if(quantity==null||quantity<=0)continue;
