@@ -57,7 +57,7 @@ class MainPage extends StatefulWidget{const MainPage({super.key});@override Stat
 class _MainPageState extends State<MainPage>{
  final speech=stt.SpeechToText(),tts=FlutterTts(); final voice=TextEditingController();
  List<Inv> invoices=[];List<Entry> entries=[];List<String> purchases=[];List<StockMove> stockMoves=[];
- int tab=0;bool listening=false,ready=false;String selectedReportMonth=DateFormat('yyyy-MM').format(DateTime.now());String message='مثلاً بگو: امروز ۳۰ کیلو پسته گرفتم';
+ int tab=0;bool listening=false,ready=false;String selectedReportMonth=DateFormat('yyyy-MM').format(DateTime.now());String message='مثلاً بگو: امروز ۲۰ کیلو موز و ۱۵ کیلو شکلات مصرف شد';
  @override void initState(){super.initState();load();tts.setLanguage('fa-IR');}
  Future<void> load()async{final p=await SharedPreferences.getInstance();try{invoices=(jsonDecode(p.getString('invoices')??'[]') as List).map((e)=>Inv.from(e)).toList();entries=(jsonDecode(p.getString('entries')??'[]') as List).map((e)=>Entry.from(e)).toList();purchases=List<String>.from(jsonDecode(p.getString('purchases')??'[]'));stockMoves=(jsonDecode(p.getString('stockMoves')??'[]') as List).map((e)=>StockMove.from(e)).toList();}catch(_){}if(mounted)setState((){});}
  Future<void> save()async{final p=await SharedPreferences.getInstance();await p.setString('invoices',jsonEncode(invoices.map((e)=>e.json()).toList()));await p.setString('entries',jsonEncode(entries.map((e)=>e.json()).toList()));await p.setString('purchases',jsonEncode(purchases));await p.setString('stockMoves',jsonEncode(stockMoves.map((e)=>e.json()).toList()));}
@@ -79,34 +79,65 @@ class _MainPageState extends State<MainPage>{
   double total=0;for(final w in words){if(ones.containsKey(w))total+=ones[w]!;}
   return total>0?total:null;
  }
+
  Future<void> inventoryVoice()async{
   if(!ready)ready=await speech.initialize();
   if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}
-  setState(()=>message='گوش می‌دهم؛ مثلاً بگو: ۳۰ کیلو پسته اضافه شد یا ۵ کیلو پسته کم شد.');
-  await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:20),pauseFor:const Duration(seconds:3),onResult:(r){
-   if(r.finalResult){speech.stop();parseInventoryVoice(r.recognizedWords);}
+  setState(()=>message='گوش می‌دهم؛ مثال: امروز ۲۰ کیلو موز و ۱۵ کیلو شکلات مصرف شد.');
+  await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:4),onResult:(r){
+   if(r.finalResult){speech.stop();parseDailyConsumptionVoice(r.recognizedWords);}
   });
  }
- Future<void> parseInventoryVoice(String raw)async{
-  final s=normalizeDigits(raw).replaceAll('ي','ی').replaceAll('ك','ک');
-  final amount=spokenNumber(s);
-  final lower=s.toLowerCase();
-  final isAdd=RegExp(r'اضاف|وارد|خرید|گرفتم|خریدم|رسید|تحویل').hasMatch(lower);
-  final isRemove=RegExp(r'کم|کسر|مصرف|خارج|برداشتم|استفاده').hasMatch(lower);
-  final name=s.replaceAll(RegExp(r'\d+(?:\.\d+)?'),' ')
-   .replaceAll(RegExp(r'یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد'),' ')
-   .replaceAll(RegExp(r'کیلوگرم|کیلو|گرم|عدد|تا|مقدار|موجودی|اضافه|شد|شده|کن|کردم|کرد|وارد|خرید|خریدم|گرفتم|رسید|تحویل|کم|کسر|مصرف|خارج|برداشتم|استفاده|از|به|برای'),' ')
-   .replaceAll(RegExp(r'[،,.؛:]+'),' ').trim();
-  if(amount==null||amount<=0||name.isEmpty||isAdd==isRemove){
-   setState(()=>message='متوجه نشدم. واضح بگو: «۳۰ کیلو پسته اضافه شد» یا «۵ کیلو پسته کم شد». متن شنیده‌شده: $raw');return;
+ Future<void> parseDailyConsumptionVoice(String raw)async{
+  final normalized=normalizeDigits(raw).replaceAll('ي','ی').replaceAll('ك','ک').replaceAll('٫','.').trim();
+  const numberWords='یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد';
+  final numberPattern='(?:\\d+(?:\\.\\d+)?|$numberWords)';
+  final splitPattern=RegExp('[،,؛]+| و (?=$numberPattern\\s*(?:کیلوگرم|کیلو|گرم))');
+  final chunks=normalized.split(splitPattern).where((x)=>x.trim().isNotEmpty).toList();
+  final parsed=<MapEntry<String,double>>[];
+  for(final chunkRaw in chunks){
+   final chunk=chunkRaw.trim();
+   final match=RegExp('($numberPattern)\\s*(?:کیلوگرم|کیلو|گرم)?\\s*(?:بستنی)?\\s*(.+)').firstMatch(chunk);
+   if(match==null)continue;
+   final numberText=match.group(1)!;
+   double? amount=double.tryParse(numberText);
+   if(amount==null)amount=spokenNumber(numberText);
+   if(amount==null||amount<=0)continue;
+   var name=match.group(2)!.trim();
+   name=name.replaceAll(RegExp(r'^(?:بستنی|از|مقدار)\s*'),'')
+    .replaceAll(RegExp(r'\s*(?:مصرف شد|مصرف شده|مصرف کردیم|مصرف کرد|استفاده شد|استفاده کردیم|کم شد|کم کردیم|تمام شد|بود)\s*$'),'')
+    .replaceAll(RegExp(r'\s+و$'),'').trim();
+   if(name.isEmpty)continue;
+   final index=parsed.indexWhere((item)=>item.key.toLowerCase()==name.toLowerCase());
+   if(index>=0){parsed[index]=MapEntry(parsed[index].key,parsed[index].value+amount);}
+   else{parsed.add(MapEntry(name,amount));}
   }
-  final type=isAdd?'ورود':'مصرف';
-  if(type=='مصرف'&&amount>stockOf(name)){setState(()=>message='موجودی $name کافی نیست؛ موجودی فعلی: '+cash(stockOf(name))+' کیلوگرم');return;}
+  if(parsed.isEmpty){
+   setState(()=>message='مقدارها را تشخیص ندادم. مثال: «امروز ۲۰ کیلو موز، ۱۵ کیلو شکلات و ۱۰ کیلو انبه مصرف شد.» متن شنیده‌شده: $raw');
+   return;
+  }
+  final total=parsed.fold<double>(0,(sum,item)=>sum+item.value);
+  final lines=parsed.map((item)=>'\${item.key}: \${cash(item.value)} کیلوگرم').join('\n');
   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
-   title:const Text('تأیید ثبت صوتی موجودی'),
-   content:Text('ماده: $name\nمقدار: '+cash(amount)+' کیلوگرم\nعملیات: '+(isAdd?'افزایش موجودی':'کاهش موجودی')),
-   actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('اصلاح / لغو')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('تأیید و ثبت'))]));
-  if(ok==true){stockMoves.insert(0,StockMove(name,type,'ثبت با فرمان صوتی',DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now()),amount));await save();setState(()=>message='ثبت شد: $name — '+(isAdd?'+':'−')+cash(amount)+' کیلوگرم');}
+   title:const Text('تأیید مصرف روزانه'),
+   content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text('متن تشخیص‌داده‌شده:\n$raw'),
+    const SizedBox(height:10),Text(lines),const Divider(),
+    Text('جمع مصرف: \${cash(total)} کیلوگرم',style:const TextStyle(fontWeight:FontWeight.bold)),
+    const SizedBox(height:6),const Text('اگر نام یا مقدار اشتباه است، لغو کن و دوباره ویس بگیر.'),
+   ]),
+   actions:[
+    TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('اصلاح / لغو')),
+    FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('تأیید و ثبت مصرف')),
+   ],
+  ));
+  if(ok==true){
+   final date=DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now());
+   for(final item in parsed){stockMoves.insert(0,StockMove(item.key,'مصرف','مصرف روزانه با ویس',date,item.value));}
+   await save();
+   setState(()=>message='مصرف روزانه ثبت شد؛ \${parsed.length} قلم، جمعاً \${cash(total)} کیلوگرم.');
+   await tts.speak('مصرف روزانه ثبت شد');
+  }
  }
  void addStockMove(String type){
   final name=TextEditingController(),qty=TextEditingController(),note=TextEditingController();
@@ -124,16 +155,24 @@ class _MainPageState extends State<MainPage>{
   },child:const Text('ثبت'))]));
  }
  Widget inventoryPage()=>ListView(padding:const EdgeInsets.all(14),children:[
-  const Text('موجودی مواد اولیه',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:navy)),
+  const Text('موجودی و مصرف روزانه بستنی',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:navy)),
   Wrap(spacing:8,runSpacing:8,children:[
    FilledButton.icon(onPressed:()=>addStockMove('ورود'),icon:const Icon(Icons.add),label:const Text('افزایش موجودی')),
    FilledButton.tonalIcon(onPressed:()=>addStockMove('مصرف'),icon:const Icon(Icons.remove),label:const Text('ثبت مصرف')),
-   FilledButton.tonalIcon(onPressed:inventoryVoice,icon:const Icon(Icons.mic),label:const Text('ثبت با صدا')),
+   FilledButton.tonalIcon(onPressed:inventoryVoice,icon:const Icon(Icons.mic),label:const Text('ثبت مصرف روزانه با ویس')),
   ]),
   const SizedBox(height:8),Text(message),const Divider(),
   const Text('موجودی فعلی',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
   if(stockSummary.isEmpty) const Text('هنوز ماده اولیه‌ای ثبت نشده است.'),
   ...stockSummary.entries.map((e)=>Card(child:ListTile(title:Text(e.key),trailing:Text(cash(e.value)+' کیلوگرم',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(e.value<0?'موجودی منفی — نیازمند بررسی':'موجودی باقی‌مانده')))),
+  const Divider(),
+  const Text('گزارش مصرف امروز',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:navy)),
+  ...stockSummary.keys.map((name){
+   final todayKey=DateFormat('yyyy/MM/dd').format(DateTime.now());
+   final used=stockMoves.where((m)=>m.name==name&&m.type=='مصرف'&&m.date.startsWith(todayKey)).fold(0.0,(sum,m)=>sum+m.qty);
+   if(used<=0)return const SizedBox.shrink();
+   return Card(child:ListTile(leading:const Icon(Icons.today,color:navy),title:Text(name),subtitle:const Text('مصرف ثبت‌شده امروز'),trailing:Text(cash(used)+' کیلو')));
+  }),
   const Divider(),const Text('تاریخچه ورود و مصرف',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:navy)),
   if(stockMoves.isEmpty) const Text('هنوز ورودی یا مصرفی ثبت نشده است.'),
   ...stockSummary.keys.map((name){final used=stockMoves.where((m)=>m.name==name&&m.type=='مصرف').fold(0.0,(s,m)=>s+m.qty);return Card(child:ListTile(leading:const Icon(Icons.insights,color:navy),title:Text('مجموع مصرف $name'),trailing:Text(cash(used)+' کیلو',style:const TextStyle(color:Colors.deepOrange,fontWeight:FontWeight.bold))));}),
