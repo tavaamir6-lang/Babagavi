@@ -348,6 +348,48 @@ class _MainPageState extends State<MainPage>{
     pricePerKg=TextEditingController(),costPerKg=TextEditingController(),
     discountValue=TextEditingController(text:'20'),paid=TextEditingController(text:'0');
   final lines=<Line>[];
+  Future<void> addInvoiceItemsByVoice(StateSetter refresh)async{
+   if(!ready)ready=await speech.initialize();
+   if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}
+   setState(()=>message='نام و تعداد چند کالا را پشت سر هم بگو؛ مثال: ۱۰ کارتن موز و ۵ کارتن شکلاتی.');
+   await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:30),pauseFor:const Duration(seconds:4),onResult:(result)async{
+    if(!result.finalResult)return;
+    await speech.stop();
+    final spoken=normalizeDigits(result.recognizedWords).replaceAll('ي','ی').replaceAll('ك','ک').replaceAll('،',' ').replaceAll('؛',' ').trim();
+    const numberWords='یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد';
+    final numberToken='(?:\\d+(?:\\.\\d+)?|$numberWords)';
+    final found=<String>[];
+    final entries=productCatalog.entries.toList()..sort((a,b)=>b.key.length.compareTo(a.key.length));
+    for(final entry in entries){
+     final product=entry.key;
+     final match=RegExp('($numberToken)\\s*(کارتن|کارتون|کیلوگرم|کیلو)?\\s*(?:بستنی)?\\s*'+RegExp.escape(product),caseSensitive:false).firstMatch(spoken);
+     if(match==null)continue;
+     final rawQty=match.group(1)!;
+     final quantity=double.tryParse(rawQty)??spokenNumber(rawQty);
+     if(quantity==null||quantity<=0)continue;
+     final unit=match.group(2)??'کارتن';
+     final kgPerCarton=entry.value['kgPerCarton']??5;
+     final cartons=unit.startsWith('کیلو')?quantity/kgPerCarton:quantity;
+     final totalKg=unit.startsWith('کیلو')?quantity:quantity*kgPerCarton;
+     final price=entry.value['pricePerKg']??0;
+     final cost=entry.value['costPerKg']??0;
+     if(price<=0){found.add('$product: قیمت فروش در دفترچه کالا ثبت نشده');continue;}
+     if(lines.any((line)=>line.name.startsWith(product+' ('))){
+      found.add('$product: قبلاً در فاکتور اضافه شده؛ برای جلوگیری از ثبت تکراری نادیده گرفته شد');
+      continue;
+     }
+     lines.add(Line('$product (${cash(cartons)} کارتن)',totalKg,'کیلوگرم',price,cost));
+     found.add('$product: ${cash(cartons)} کارتن، ${cash(totalKg)} کیلو');
+    }
+    if(found.isEmpty){
+     setState(()=>message='کالاها یا تعدادها تشخیص داده نشدند. نام کالاها را ابتدا در دفترچه کالا ذخیره کن. متن شنیده‌شده: ${result.recognizedWords}');
+    }else{
+     refresh((){});
+     setState(()=>message='نتیجه تشخیص گفتار:\\n'+found.join('\\n'));
+    }
+   });
+   refresh((){});
+  }
   String discountMode='درصدی';
   double subtotal()=>lines.fold(0.0,(s,l)=>s+l.total);
   double discountPercent()=>discountMode=='درصدی'?numOf(discountValue.text).clamp(0,100).toDouble():0;
@@ -357,6 +399,7 @@ class _MainPageState extends State<MainPage>{
    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
     TextField(controller:customer,decoration:const InputDecoration(labelText:'نام مشتری')),
     const Divider(),
+    if(productCatalog.isNotEmpty)FilledButton.icon(onPressed:()=>addInvoiceItemsByVoice(refresh),icon:const Icon(Icons.mic),label:const Text('افزودن چند کالا با گفتار فارسی')),
     if(productCatalog.isNotEmpty)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:(){showDialog(context:context,builder:(pick)=>AlertDialog(title:const Text('انتخاب کالای ذخیره‌شده'),content:SizedBox(width:double.maxFinite,child:ListView(shrinkWrap:true,children:productCatalog.entries.map((entry)=>ListTile(title:Text(entry.key),subtitle:Text('هر کیلو: ${cash(entry.value['pricePerKg']??0)} تومان • هر کارتن: ${cash(entry.value['kgPerCarton']??5)} کیلو'),onTap:(){name.text=entry.key;kgPerCarton.text=(entry.value['kgPerCarton']??5).toString();pricePerKg.text=(entry.value['pricePerKg']??0).toString();costPerKg.text=(entry.value['costPerKg']??0).toString();Navigator.pop(pick);refresh((){});})).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(pick),child:const Text('بستن'))]));},icon:const Icon(Icons.inventory_2_outlined),label:const Text('انتخاب کالای ذخیره‌شده'))),
     TextField(controller:name,decoration:const InputDecoration(labelText:'نوع بستنی / نام کالا')),
     Row(children:[
