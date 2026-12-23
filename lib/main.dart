@@ -58,6 +58,45 @@ class _MainPageState extends State<MainPage>{
  Future<void> saveVoice()async{final s=voice.text.trim();if(s.isEmpty)return;purchases.insert(0,DateTime.now().toString().substring(0,16)+' — '+s);await save();setState((){message='گفتار ثبت شد: '+s;listening=false;});await tts.speak('خرید ثبت شد');voice.clear();}
  double stockOf(String name)=>stockMoves.where((m)=>m.name.trim().toLowerCase()==name.trim().toLowerCase()).fold(0.0,(s,m)=>s+(m.type=='ورود'?m.qty:-m.qty));
  Map<String,double> get stockSummary {final result=<String,double>{};for(final m in stockMoves){final key=m.name.trim();result[key]=(result[key]??0)+(m.type=='ورود'?m.qty:-m.qty);}return result;}
+ String normalizeDigits(String s)=>s.replaceAllMapped(RegExp(r'[۰-۹٠-٩]'),(m){const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩';final x=m[0]!;final i=fa.indexOf(x);return (i>=0?i:ar.indexOf(x)).toString();});
+ double? spokenNumber(String raw){
+  final s=normalizeDigits(raw).replaceAll('٬','').replaceAll('٫','.');
+  final direct=RegExp(r'\\d+(?:\\.\\d+)?').firstMatch(s);
+  if(direct!=null)return double.tryParse(direct.group(0)!);
+  const ones={'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'هفده':17,'هجده':18,'نوزده':19,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90,'صد':100};
+  final words=s.split(RegExp(r'[\\s،,]+')).where((x)=>x.isNotEmpty).toList();
+  double total=0;for(final w in words){if(ones.containsKey(w))total+=ones[w]!;}
+  return total>0?total:null;
+ }
+ Future<void> inventoryVoice()async{
+  if(!ready)ready=await speech.initialize();
+  if(!ready){setState(()=>message='تشخیص صدای فارسی روی گوشی در دسترس نیست.');return;}
+  setState(()=>message='گوش می‌دهم؛ مثلاً بگو: ۳۰ کیلو پسته اضافه شد یا ۵ کیلو پسته کم شد.');
+  await speech.listen(localeId:'fa_IR',listenFor:const Duration(seconds:20),pauseFor:const Duration(seconds:3),onResult:(r){
+   if(r.finalResult){speech.stop();parseInventoryVoice(r.recognizedWords);}
+  });
+ }
+ Future<void> parseInventoryVoice(String raw)async{
+  final s=normalizeDigits(raw).replaceAll('ي','ی').replaceAll('ك','ک');
+  final amount=spokenNumber(s);
+  final lower=s.toLowerCase();
+  final isAdd=RegExp(r'اضاف|وارد|خرید|گرفتم|خریدم|رسید|تحویل').hasMatch(lower);
+  final isRemove=RegExp(r'کم|کسر|مصرف|خارج|برداشتم|استفاده').hasMatch(lower);
+  final name=s.replaceAll(RegExp(r'\\d+(?:\\.\\d+)?'),' ')
+   .replaceAll(RegExp(r'یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد'),' ')
+   .replaceAll(RegExp(r'کیلوگرم|کیلو|گرم|عدد|تا|مقدار|موجودی|اضافه|شد|شده|کن|کردم|کرد|وارد|خرید|خریدم|گرفتم|رسید|تحویل|کم|کسر|مصرف|خارج|برداشتم|استفاده|از|به|برای'),' ')
+   .replaceAll(RegExp(r'[،,.؛:]+'),' ').trim();
+  if(amount==null||amount<=0||name.isEmpty||isAdd==isRemove){
+   setState(()=>message='متوجه نشدم. واضح بگو: «۳۰ کیلو پسته اضافه شد» یا «۵ کیلو پسته کم شد». متن شنیده‌شده: $raw');return;
+  }
+  final type=isAdd?'ورود':'مصرف';
+  if(type=='مصرف'&&amount>stockOf(name)){setState(()=>message='موجودی $name کافی نیست؛ موجودی فعلی: '+cash(stockOf(name))+' کیلوگرم');return;}
+  final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
+   title:const Text('تأیید ثبت صوتی موجودی'),
+   content:Text('ماده: $name\\nمقدار: '+cash(amount)+' کیلوگرم\\nعملیات: '+(isAdd?'افزایش موجودی':'کاهش موجودی')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('اصلاح / لغو')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('تأیید و ثبت'))]));
+  if(ok==true){stockMoves.insert(0,StockMove(name,type,'ثبت با فرمان صوتی',DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now()),amount));await save();setState(()=>message='ثبت شد: $name — '+(isAdd?'+':'−')+cash(amount)+' کیلوگرم');}
+ }
  void addStockMove(String type){
   final name=TextEditingController(),qty=TextEditingController(),note=TextEditingController();
   showDialog(context:context,builder:(d)=>AlertDialog(title:Text(type=='ورود'?'افزایش موجودی مواد اولیه':'ثبت مصرف مواد اولیه'),content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -78,6 +117,7 @@ class _MainPageState extends State<MainPage>{
   Wrap(spacing:8,runSpacing:8,children:[
    FilledButton.icon(onPressed:()=>addStockMove('ورود'),icon:const Icon(Icons.add),label:const Text('افزایش موجودی')),
    FilledButton.tonalIcon(onPressed:()=>addStockMove('مصرف'),icon:const Icon(Icons.remove),label:const Text('ثبت مصرف')),
+   FilledButton.tonalIcon(onPressed:inventoryVoice,icon:const Icon(Icons.mic),label:const Text('ثبت با صدا')),
   ]),
   const SizedBox(height:8),Text(message),const Divider(),
   const Text('موجودی فعلی',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
